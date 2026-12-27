@@ -2,7 +2,7 @@
 
 Commands:
   generate   Render primary + alternate iOS app icon PNGs from Resources/AppIcons/svg/,
-             plus AppIcon.png (full-bleed 1024x1024) and docs/app-icon.png + docs/icons-preview.png.
+             plus AppIcon.png (full-bleed 1024x1024) and docs/kyosign-icon.png.
   add <app>  Copy all rendered PNGs from Resources/AppIcons/ into the root of <app>,
              verify every icon referenced by Info.plist exists, and keep the bundle consistent.
 """
@@ -55,7 +55,7 @@ def render_svg_bytes(svg_bytes: bytes, size: int) -> bytes:
 
 
 def generate() -> None:
-    from PIL import Image, ImageDraw
+    from PIL import Image
 
     if not shutil.which("rsvg-convert"):
         sys.exit("rsvg-convert is required to run `icon.py generate`.")
@@ -64,8 +64,6 @@ def generate() -> None:
     # Remove any stale PNGs from previous variant sets.
     for old in icons_dir.glob("*.png"):
         old.unlink()
-
-    preview_images: list[Image.Image] = []
 
     for stem, prefix, is_primary in VARIANTS:
         svg_path = svg_dir / f"{stem}.svg"
@@ -79,7 +77,6 @@ def generate() -> None:
         rgba = Image.open(io.BytesIO(png_1024)).convert("RGBA")
         rgb = Image.new("RGB", rgba.size, (0, 0, 0))
         rgb.paste(rgba, mask=rgba.getchannel("A"))
-        preview_images.append(rgb)
 
         for suffix, px in ICON_SIZES:
             resized = rgb.resize((px, px), Image.Resampling.LANCZOS)
@@ -94,39 +91,8 @@ def generate() -> None:
             docs_dir.mkdir(parents=True, exist_ok=True)
             readme_png = render_svg_bytes(raw_svg.encode("utf-8"), 512)
             readme_img = Image.open(io.BytesIO(readme_png)).convert("RGBA")
-            readme_img.save(docs_dir / "app-icon.png", format="PNG", optimize=True)
+            readme_img.save(docs_dir / "kyosign-icon.png", format="PNG", optimize=True)
 
-    # Render a clean 9-icon horizontal banner for README.md (transparent background).
-    tile = 148
-    gap = 18
-    ss = 4
-    cols = len(preview_images)
-    banner_w = cols * tile + (cols - 1) * gap
-    banner_h = tile
-    banner = Image.new("RGBA", (banner_w, banner_h), (0, 0, 0, 0))
-    mask = Image.new("L", (tile * ss, tile * ss), 0)
-    ImageDraw.Draw(mask).rounded_rectangle(
-        (0, 0, tile * ss - 1, tile * ss - 1),
-        radius=int(tile * ss * 0.225),
-        fill=255,
-    )
-    mask = mask.resize((tile, tile), Image.Resampling.LANCZOS)
-    border = Image.new("RGBA", (tile * ss, tile * ss), (0, 0, 0, 0))
-    ImageDraw.Draw(border).rounded_rectangle(
-        (ss // 2, ss // 2, tile * ss - 1 - ss // 2, tile * ss - 1 - ss // 2),
-        radius=int(tile * ss * 0.225),
-        outline=(255, 255, 255, 42),
-        width=ss,
-    )
-    border = border.resize((tile, tile), Image.Resampling.LANCZOS)
-
-    for idx, img in enumerate(preview_images):
-        thumb = img.resize((tile, tile), Image.Resampling.LANCZOS)
-        x = idx * (tile + gap)
-        banner.paste(thumb, (x, 0), mask)
-        banner.alpha_composite(border, (x, 0))
-
-    banner.save(here / "docs" / "icons-preview.png", format="PNG", optimize=True)
     print(f"Generated {len(VARIANTS)} icon sets ({len(VARIANTS) * len(ICON_SIZES)} PNGs) in {icons_dir}")
 
 

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/app-icon.png" width="112" alt="KyoSign app icon">
+  <img src="docs/kyosign-icon.png" width="112" alt="KyoSign app icon">
 </p>
 
 <h1 align="center">KyoSign</h1>
@@ -11,16 +11,6 @@
 Sideload iOS apps directly on your iPhone. Forked from [Blitz](https://github.com/DjangoCustard225/Blitz).
 
 KyoSign signs IPA files on-device with `zsign` and supports imported `.p12` + `.mobileprovision` certificates, App Store Connect API keys, and Apple ID sign-in (with Anisette v3 + LocalDevVPN).
-
-## App Icons
-
-9 bundled Home Screen icons selectable in **Settings → Appearance → App Icon**:
-
-<p align="center">
-  <img src="docs/icons-preview.png" width="100%" alt="KyoSign icons: Classic, OLED, Sunset, Spring, Summer, Autumn, Frost, Halloween, Christmas">
-</p>
-
-<sub>Classic · OLED · Sunset · Spring · Summer · Autumn · Frost · Halloween · Christmas</sub>
 
 ## Features
 

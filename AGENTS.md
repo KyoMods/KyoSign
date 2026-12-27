@@ -64,7 +64,7 @@ Blitz is an on-device iOS sideloading app (iOS 26+, SwiftUI + C++17 `CZsign` bri
 
 ### App Icons (`AppIconManager.swift`, `AppIconPickerView.swift`, `icon.py`)
 - 9 KyoSign icon variants defined in `KyoSignIcon` (`classic` primary + 8 `CFBundleAlternateIcons` entries in `Info.plist`: `KyoSignOLED`, `KyoSignSunset`, `KyoSignSpring`, `KyoSignSummer`, `KyoSignAutumn`, `KyoSignFrost`, `KyoSignHalloween`, `KyoSignChristmas`).
-- `icon.py generate` strips SVG corner rounding for full-bleed opaque iOS PNGs (`60x60@2x`, `60x60@3x`, `76x76@2x~ipad`, `83.5x83.5@2x~ipad`) and updates `AppIcon.png`, `docs/app-icon.png`, and `docs/icons-preview.png`.
+- `icon.py generate` strips SVG corner rounding for full-bleed opaque iOS PNGs (`60x60@2x`, `60x60@3x`, `76x76@2x~ipad`, `83.5x83.5@2x~ipad`) and updates `AppIcon.png` and `docs/kyosign-icon.png`.
 - `icon.py add <app>` runs during `build.sh` on both Linux and macOS, copies `Resources/AppIcons/*.png` into the bundle root, and verifies every icon referenced by `Info.plist` exists.
 
 ### Build Commands

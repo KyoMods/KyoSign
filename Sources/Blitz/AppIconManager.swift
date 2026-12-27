@@ -133,7 +133,7 @@ final class AppIconManager {
         let loaded = Bundle.main.url(forResource: icon.resourceName, withExtension: "png")
             .flatMap { UIImage(contentsOfFile: $0.path) }
             ?? UIImage(named: icon.resourceName)
-            ?? (icon == .classic ? UIImage(named: "app-icon") : nil)
+            ?? (icon == .classic ? UIImage(named: "kyosign-icon") : nil)
         if let loaded {
             imageCache[icon] = loaded
         }

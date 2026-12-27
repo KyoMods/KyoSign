@@ -9,7 +9,7 @@ mkdir -p "$work/docs"
 rm -rf "$work/Sources"   # so deleted files do not linger
 cp -a "$here/Sources" "$here/Vendor" "$here/Resources" "$here/Package.swift" "$here/xtool.yml" \
       "$here/Info.plist" "$here/AppIcon.png" "$work/"
-cp "$here/docs/app-icon.png" "$work/docs/"
+cp "$here/docs/kyosign-icon.png" "$work/docs/"
 
 if [ "$(uname)" = Darwin ]; then
     # xtool hangs on GitHub's Macs. All it adds is this package, which makes the library an app.
