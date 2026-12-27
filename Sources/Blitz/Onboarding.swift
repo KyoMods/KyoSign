@@ -8,6 +8,7 @@ struct Onboarding: View {
     let installer: Installer
     let check: DeviceCheck
     let anisette: AnisetteStore
+    let iconManager: AppIconManager
     let done: (SigningKeys) -> Void
 
     private enum Step: Int, CaseIterable {
@@ -171,12 +172,13 @@ struct Onboarding: View {
 
     private var welcome: some View {
         VStack(spacing: 18) {
-            Image(uiImage: UIImage(named: "app-icon") ?? UIImage())
-                .resizable()
-                .frame(width: 88, height: 88)
-                .clipShape(.rect(cornerRadius: 88 * 0.225, style: .continuous))
-                .shadow(color: .indigo.opacity(0.35), radius: 18, y: 8)
-                .padding(.top, 8)
+            KyoSignIconThumbnail(
+                icon: iconManager.selected,
+                image: iconManager.image(for: iconManager.selected),
+                size: 88
+            )
+            .shadow(color: iconManager.selected.accentColor.opacity(0.35), radius: 18, y: 8)
+            .padding(.top, 8)
 
             VStack(spacing: 8) {
                 Text("Welcome to KyoSign").font(.title.bold())

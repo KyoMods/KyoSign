@@ -41,15 +41,8 @@ else
     fi
 fi
 
-# The clear, tinted and dark icons, compiled earlier on a Mac (see compile-icon.sh).
-status=0
-python3 "$here/icon.py" add "$app" || status=$?
-case $status in
-    0) ;;
-    3) echo "warning: AppIcon.compiled is missing or older than AppIcon.icon, so this build has" >&2
-       echo "         the flat icon. Run the \"Compile icon\" workflow and commit its result." >&2 ;;
-    *) exit "$status" ;;
-esac
+# Bundle KyoSign primary and alternate app icon PNGs and verify Info.plist references.
+python3 "$here/icon.py" add "$app"
 
 cd "$work/xtool"
 rm -rf Payload KyoSign.ipa

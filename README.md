@@ -1,70 +1,70 @@
 <p align="center">
-  <img src="docs/app-icon.png" width="112" alt="Blitz app icon">
+  <img src="docs/app-icon.png" width="112" alt="KyoSign app icon">
 </p>
 
-<h1 align="center">Blitz</h1>
+<h1 align="center">KyoSign</h1>
 
 <p align="center">
   <img src="https://img.shields.io/badge/iOS-26%2B-007AFF?style=flat-square" alt="Requires iOS 26 or later">
 </p>
 
-Sideload iOS apps using nothing but your iPhone.
+Sideload iOS apps directly on your iPhone. Forked from [Blitz](https://github.com/DjangoCustard225/Blitz).
 
-Blitz signs IPA files and installs them directly on your iPhone. Once Blitz itself is installed, you need nothing else: no computer, no VPN, no pairing file.
+KyoSign signs IPA files on-device with `zsign` and supports imported `.p12` + `.mobileprovision` certificates, App Store Connect API keys, and Apple ID sign-in (with Anisette v3 + LocalDevVPN).
+
+## App Icons
+
+9 bundled Home Screen icons selectable in **Settings → Appearance → App Icon**:
+
+<p align="center">
+  <img src="docs/icons-preview.png" width="100%" alt="KyoSign icons: Classic, OLED, Sunset, Spring, Summer, Autumn, Frost, Halloween, Christmas">
+</p>
+
+<sub>Classic · OLED · Sunset · Spring · Summer · Autumn · Frost · Halloween · Christmas</sub>
 
 ## Features
 
-- **On-device signing.** Most apps sign in a few seconds.
-- **Installs from the app** through the standard iOS install prompt.
-- **Share to Blitz.** Send an IPA from Files or any other app, and Blitz signs and installs it.
-- **Several at once.** Choose, share or download several IPAs, and Blitz installs them one after another.
-- **Discover.** Add AltStore and Feather sources, then browse their apps with screenshots. Add a source by pasting its link, and import or export your whole list as a file.
-- **App extensions.** Keep or remove them per app, or always keep them all.
-- **Increased memory limit.** Give emulators and other heavy apps more memory. Apple makes you turn it on yourself, but Blitz opens the right page, then signs the app again.
-- **Guided setup** the first time you open the app.
+- **On-device signing.** Most apps sign in a few seconds with modified `zsign` and lazy IPA streaming.
+- **Multiple signing methods.** Import `.p12` + `.mobileprovision` (including modern OpenSSL 3 PBES2/AES-256 certificates), use an App Store Connect API key, or sign in with an Apple ID via Anisette v3.
+- **Multi-account.** Add, rename, delete, and switch between multiple certificates and accounts in **Settings → Signing & Accounts**.
+- **Automatic install transport.** Uses the loopback HTTPS `itms-services://` server for `.p12` and API key accounts, and LocalDevVPN (`idevice` + on-device `.rppairing`) for Apple ID accounts.
+- **9 custom app icons.** Switch instantly between Classic, OLED, Sunset, Spring, Summer, Autumn, Frost, Halloween, and Christmas.
+- **Discover.** Add AltStore and Feather sources, browse apps with screenshots, paste links, and import or export your source list.
+- **Batch queue & extensions.** Queue or share multiple IPAs, and choose to keep or remove app extensions per app or globally.
+- **Self-update.** Check GitHub Releases directly from **Settings → Updates**.
+- **Increased memory limit.** Helps enable the entitlement on supported App Store Connect accounts and re-signs automatically.
 
 ## Requirements
 
-- A **paid** Apple Developer account. Free Apple IDs can't create the API key Blitz needs.
-- iOS 26 or later, on an iPhone XS or newer.
-- A way to install Blitz the first time: AltStore, SideStore, Feather, or a computer.
-
-Blitz 0.2 has only been tested on an iPhone 16 running iOS 27.
-
-## Install
-
-1. Download `Blitz.ipa` from [Releases](../../releases).
-2. Install it with the sideloading tool you already use, signed with your developer account.
-3. Turn on Developer Mode in Settings → Privacy & Security.
-4. Open Blitz and follow the setup.
-
-## Setup
-
-Blitz walks you through four steps:
-
-1. **Install certificate.** Your iPhone makes its own. Install the profile, then enable it under Settings → General → About → Certificate Trust Settings.
-2. **API key.** In App Store Connect, open Users and Access → Integrations and create a Team Key with Admin access. Enter its Issuer ID and Key ID, and add the `.p8` file.
-3. **Your iPhone's UDID.** Pick it from your account, read it with a temporary profile, or type it in.
-4. **Signing certificate.** Blitz creates a development certificate on your account.
-
-If Apple says you already have a development certificate from an API key, revoke it in your developer account and try again. Apps signed with the old one may stop opening.
-
-## How it works
-
-Blitz signs the app with [zsign](https://github.com/zhlynn/zsign), then serves it from a small web server that only your iPhone can reach. iOS installs it the same way a company installs its own in-house apps from a website.
+- iOS 26 or later.
+- One of:
+  - A `.p12` certificate and matching `.mobileprovision` profile,
+  - A paid Apple Developer account with an App Store Connect API key, or
+  - An Apple ID with **LocalDevVPN** + on-device pairing (`.rppairing`).
 
 ## Security and privacy
 
-- Your API key and signing key live in the iPhone's Keychain and never leave the device.
-- Each iPhone makes its own install certificate. The authority's private key is thrown away the moment it signs the server certificate, so nothing else can be issued under it.
-- Blitz has no analytics and no server of its own. It talks only to Apple's App Store Connect API and to the sources you add, plus the download and image links those sources list.
-- The install address, `127.0.0.1.sslip.io`, is a public DNS name that points straight back to your own iPhone.
+- Certificates, API keys, Apple ID tokens, and pairing files stay in the iPhone's Keychain.
+- Each iPhone generates its own local install CA for `itms-services://`; the CA private key is discarded right after signing the loopback server certificate.
+- KyoSign has no analytics or backend server of its own.
 
 Install only apps you have the right to install.
 
+## Regenerating icons
+
+Source SVGs live in `Resources/AppIcons/svg/`. To regenerate the PNG icon sets, `AppIcon.png`, and README previews (requires `rsvg-convert` and `Pillow`):
+
+```sh
+python3 icon.py generate
+```
+
+Pre-rendered PNGs are committed under `Resources/AppIcons/`, so Linux/macOS CI builds do not need `rsvg-convert`.
+
 ## Credits
 
+- [Blitz](https://github.com/DjangoCustard225/Blitz) (MIT) — original app foundation
 - [zsign](https://github.com/zhlynn/zsign) (MIT), modified for speed
+- [idevice](https://github.com/jkcoxson/idevice) — RemotePairing / LocalDevVPN install transport
 - [OpenSSL](https://openssl.org) (Apache 2.0)
 - minizip (zlib licence)
 

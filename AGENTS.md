@@ -14,9 +14,10 @@ Blitz is an on-device iOS sideloading app (iOS 26+, SwiftUI + C++17 `CZsign` bri
 ## Repository Layout
 
 - `Package.swift`: Swift Package defining the `Blitz` library target and `CZsign` C/C++ target.
-- `build.sh`: Builds `Blitz.ipa` using `xtool` on Linux or `swift build` + `bundle.py` on macOS. Copies sources to `BLITZ_BUILD_DIR` (default `/tmp/blitz-build`) first so local paths do not leak into the binary.
-- `bundle.py`: Assembles `Blitz.app` from a compiled binary, `xtool.yml`, and `Info.plist` (used on macOS builds).
-- `compile-icon.sh` / `icon.py`: Compiles layered iOS icons from `AppIcon.icon` into `AppIcon.compiled` (on macOS) and embeds them during `build.sh`.
+- `build.sh`: Builds `KyoSign.ipa` using `xtool` on Linux or `swift build` + `bundle.py` on macOS. Copies sources to `KYOSIGN_BUILD_DIR` (default `/tmp/kyosign-build`) first so local paths do not leak into the binary.
+- `bundle.py`: Assembles `KyoSign.app` from a compiled binary, `xtool.yml`, and `Info.plist` (used on macOS builds).
+- `icon.py`: Generates full-bleed primary and alternate PNG app icon sets from `Resources/AppIcons/svg/` (`generate`) and copies/verifies them in the built app bundle (`add <app>`).
+- `Resources/AppIcons/`: Original KyoSign SVG icon variants (`svg/`) and pre-rendered PNG sets for `Classic` (primary `AppIcon`) plus 8 alternates (`OLED`, `Sunset`, `Spring`, `Summer`, `Autumn`, `Frost`, `Halloween`, `Christmas`).
 - `xtool.yml`: App metadata (`bundleID`, `infoPath`, `iconPath`, bundled `resources`).
 - `Info.plist`: Document types (`.ipa`), `UIBackgroundModes` (`audio`), `NSAppTransportSecurity` (`NSAllowsArbitraryLoads`), and local network usage description.
 - `Sources/Blitz/`: SwiftUI app source files.
@@ -61,14 +62,19 @@ Blitz is an on-device iOS sideloading app (iOS 26+, SwiftUI + C++17 `CZsign` bri
 ### Onboarding & Settings (`Onboarding.swift`, `SetupModel.swift`, `KeySetup.swift`, `SettingsView.swift`, `DeviceCheck.swift`, `SettingsLinks.swift`)
 - 4-step guided setup: install local CA cert, enter App Store Connect API key, provide device UDID, and create/reuse signing certificate.
 
-## Build Commands
+### App Icons (`AppIconManager.swift`, `AppIconPickerView.swift`, `icon.py`)
+- 9 KyoSign icon variants defined in `KyoSignIcon` (`classic` primary + 8 `CFBundleAlternateIcons` entries in `Info.plist`: `KyoSignOLED`, `KyoSignSunset`, `KyoSignSpring`, `KyoSignSummer`, `KyoSignAutumn`, `KyoSignFrost`, `KyoSignHalloween`, `KyoSignChristmas`).
+- `icon.py generate` strips SVG corner rounding for full-bleed opaque iOS PNGs (`60x60@2x`, `60x60@3x`, `76x76@2x~ipad`, `83.5x83.5@2x~ipad`) and updates `AppIcon.png`, `docs/app-icon.png`, and `docs/icons-preview.png`.
+- `icon.py add <app>` runs during `build.sh` on both Linux and macOS, copies `Resources/AppIcons/*.png` into the bundle root, and verifies every icon referenced by `Info.plist` exists.
+
+### Build Commands
 
 ```sh
-# Build Blitz.ipa (uses xtool on Linux, Xcode toolchain + bundle.py on macOS)
+# Build KyoSign.ipa (uses xtool on Linux, Xcode toolchain + bundle.py on macOS)
 ./build.sh
 ```
 
-Note: Building on Linux requires `xtool` configured with an iOS 26 SDK. `AppIcon.compiled` is generated on macOS via `./compile-icon.sh` (or the `Compile icon` GitHub workflow); if missing or outdated, `build.sh` warns and falls back to the flat `AppIcon.png`.
+Note: Building on Linux requires `xtool` configured with an iOS 26 SDK. Pre-rendered icon PNGs live in `Resources/AppIcons/`; run `python3 icon.py generate` (requires `rsvg-convert` and `Pillow`) only when changing SVGs under `Resources/AppIcons/svg/`.
 
 ## Important Conventions & Gotchas
 

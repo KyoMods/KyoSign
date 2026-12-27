@@ -10,6 +10,7 @@ struct ContentView: View {
     @State private var accountStore = AccountStore()
     @State private var localDev = LocalDevVPN()
     @State private var anisette = AnisetteStore()
+    @State private var iconManager = AppIconManager()
     @State private var sharedFiles = 0
     /// Setup has been completed once. Removing keys later goes through Settings instead.
     @AppStorage("setup.done") private var setupDone = false
@@ -31,7 +32,8 @@ struct ContentView: View {
             }
             Tab("Settings", systemImage: "gearshape", value: Page.settings) {
                 SettingsView(keys: $keys, installer: queue.installer, check: check,
-                             accountStore: accountStore, localDev: localDev, anisette: anisette)
+                             accountStore: accountStore, localDev: localDev,
+                             anisette: anisette, iconManager: iconManager)
             }
         }
         .tint(.indigo)
@@ -39,12 +41,17 @@ struct ContentView: View {
         .onOpenURL(perform: open)
         .onAppear { queue.localDev = localDev }
         .onChange(of: keys, initial: true) { queue.keys = keys }
-        .onChange(of: scenePhase) { if scenePhase == .active { queue.becameActive() } }
+        .onChange(of: scenePhase) {
+            if scenePhase == .active {
+                queue.becameActive()
+                iconManager.sync()
+            }
+        }
         .modifier(AsksAboutExtensions(queue: queue))
         // Not "keys == nil": iOS keeps the Keychain when an app is deleted, and a fresh install
         // should still walk through setup.
         .fullScreenCover(isPresented: .constant(!setupDone)) {
-            Onboarding(installer: queue.installer, check: check, anisette: anisette) { ready in
+            Onboarding(installer: queue.installer, check: check, anisette: anisette, iconManager: iconManager) { ready in
                 accountStore.add(keys: ready, label: ready.displayName)
                 keys = ready
                 setupDone = true

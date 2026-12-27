@@ -8,6 +8,7 @@ struct SettingsView: View {
     let accountStore: AccountStore
     let localDev: LocalDevVPN
     let anisette: AnisetteStore
+    let iconManager: AppIconManager
     @AppStorage(InstallQueue.keepExtensions) private var keepExtensions = false
     @State private var updater = Updater()
 
@@ -52,6 +53,24 @@ struct SettingsView: View {
                             Text(URL(string: anisette.serverURL)?.host ?? "Custom")
                         } label: {
                             Label("Anisette Server", systemImage: "server.rack")
+                        }
+                    }
+                }
+
+                Section("Appearance") {
+                    NavigationLink {
+                        AppIconPickerView(manager: iconManager)
+                    } label: {
+                        HStack(spacing: 12) {
+                            KyoSignIconThumbnail(
+                                icon: iconManager.selected,
+                                image: iconManager.image(for: iconManager.selected),
+                                size: 30
+                            )
+                            Text("App Icon")
+                            Spacer()
+                            Text(iconManager.selected.title)
+                                .foregroundStyle(.secondary)
                         }
                     }
                 }
