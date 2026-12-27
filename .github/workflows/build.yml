@@ -1,0 +1,104 @@
+name: Build KyoSign (Linux)
+
+# Manual Linux build using xtool + Swift + cached Darwin SDK.
+# Requires a repository secret:
+#   - SDK_URL: direct download URL to Xcode_26.6_Universal.xip (or a .tar.gz/.tar.zst of darwin.artifactbundle)
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ipa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            curl unzip zip zstd xz-utils ca-certificates libfuse2 usbmuxd
+
+      - name: Install Swift
+        uses: swift-actions/setup-swift@v2
+        with:
+          swift-version: "6.2"
+
+      - name: Install xtool
+        run: |
+          mkdir -p "$HOME/.local/bin"
+          XTOOL_URL=$(curl -fsSL https://api.github.com/repos/xtool-org/xtool/releases/latest \
+            | python3 -c 'import sys,json; assets=json.load(sys.stdin)["assets"]; print(next(a["browser_download_url"] for a in assets if "x86_64.AppImage" in a["name"] or "linux" in a["name"].lower()))')
+          curl -fSL "$XTOOL_URL" -o "$HOME/.local/bin/xtool"
+          chmod +x "$HOME/.local/bin/xtool"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          "$HOME/.local/bin/xtool" --version
+
+      - name: Cache Darwin SDK
+        id: sdk-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.swiftpm/swift-sdks/darwin.artifactbundle
+          key: darwin-sdk-xcode-26.6-v1
+
+      - name: Download & install Darwin SDK
+        if: steps.sdk-cache.outputs.cache-hit != 'true'
+        env:
+          SDK_URL: ${{ secrets.SDK_URL }}
+        run: |
+          if [ -z "$SDK_URL" ]; then
+            echo "::error::Missing repository secret SDK_URL (direct link to Xcode_26.6_Universal.xip or packed darwin.artifactbundle)."
+            exit 1
+          fi
+          mkdir -p /tmp/sdk-dl
+          case "$SDK_URL" in
+            *.xip*)
+              curl -fSL "$SDK_URL" -o /tmp/sdk-dl/Xcode.xip
+              xtool sdk install /tmp/sdk-dl/Xcode.xip
+              ;;
+            *.tar.zst*)
+              mkdir -p "$HOME/.swiftpm/swift-sdks"
+              curl -fSL "$SDK_URL" | zstd -d | tar -xf - -C "$HOME/.swiftpm/swift-sdks"
+              ;;
+            *.tar.gz*|*.tgz*)
+              mkdir -p "$HOME/.swiftpm/swift-sdks"
+              curl -fSL "$SDK_URL" | tar -xzf - -C "$HOME/.swiftpm/swift-sdks"
+              ;;
+            *)
+              curl -fSL "$SDK_URL" -o /tmp/sdk-dl/Xcode.xip
+              xtool sdk install /tmp/sdk-dl/Xcode.xip
+              ;;
+          esac
+          rm -rf /tmp/sdk-dl
+          xtool sdk status
+
+      - name: Cache SwiftPM build output
+        uses: actions/cache@v4
+        with:
+          path: /tmp/kyosign-build/.build
+          key: kyosign-build-${{ hashFiles('Package.swift', 'Sources/CZsign/**') }}
+          restore-keys: |
+            kyosign-build-
+
+      - name: Build KyoSign.ipa
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: 1
+        run: |
+          ./build.sh
+          ls -lh KyoSign.ipa
+
+      - name: Upload KyoSign.ipa artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: KyoSign
+          path: KyoSign.ipa
+          if-no-files-found: error

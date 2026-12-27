@@ -1,0 +1,9 @@
+.build/
+.swiftpm/
+.bsp/
+xtool/
+*.ipa
+*.p12
+*.p8
+*.mobileprovision
+Vendor/idevice/lib/*.a
