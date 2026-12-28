@@ -72,10 +72,16 @@ struct SignedApp {
     let bundleID: String
     let version: String
     let title: String
+    /// The app's original CFBundleIdentifier before signing overrides or explicit profile renaming.
+    var originalBundleID: String? = nil
     /// Its profile lets it use more memory than other apps.
     var moreMemory = false
     /// The app's icon (PNG), when it ships one outside its asset catalogue.
     var icon: Data? = nil
+    /// Provisioning profile expiration date (used for refresh reminders).
+    var expiresAt: Date? = nil
+    /// Whether app extensions were kept during this sign.
+    var keptExtensions = false
     /// How long each step took, in order.
     var timings: [(step: String, seconds: Double)] = []
     /// How long it all took, leaving out any wait for the user's answer about extensions.

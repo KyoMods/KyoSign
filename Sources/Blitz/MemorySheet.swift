@@ -1,9 +1,17 @@
 import SwiftUI
 
 /// Walks through turning on Increased Memory Limit, the one step Apple keeps for its own site.
-/// It stays open meanwhile, and closes by itself once the app is being signed again.
+/// Re-checks automatically when returning from Safari and triggers a refresh once enabled.
 struct MemorySheet: View {
-    let queue: InstallQueue
+    let app: SignedAppsStore.InstalledApp
+    let account: AccountStore.Account
+    let onEnabled: () -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var checking = false
+    @State private var visiting = false
+    @State private var note: String?
 
     var body: some View {
         NavigationStack {
@@ -12,29 +20,33 @@ struct MemorySheet: View {
                     StepRow(1, "Open the app's page", "Sign in with your developer account if Apple asks.")
                     StepRow(2, "Tick Increased Memory Limit", "It's in the list of capabilities. Scroll down to find it.")
                     StepRow(3, "Tap Save", "Then Confirm, if Apple asks.")
-                    StepRow(4, "Come back to KyoSign", "It signs and installs the app again for you.")
+                    StepRow(4, "Come back to KyoSign", "It refreshes and reinstalls \(app.name) for you.")
                 } header: {
                     Text("Apple only lets you turn this on yourself. You do it once for each app.")
                         .textCase(nil)
                 } footer: {
-                    if let note = queue.memoryNote {
-                        Label(note, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                    if let note {
+                        Label(note, systemImage: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.orange)
                     }
                 }
                 Section {
-                    Button(action: queue.openMemoryPage) {
+                    Button { check(openPage: true) } label: {
                         Group {
-                            if queue.memoryStep == .checking {
-                                HStack(spacing: 8) { ProgressView(); Text("Checking with Apple\u{2026}") }
+                            if checking {
+                                HStack(spacing: 8) {
+                                    ProgressView()
+                                    Text("Checking with Apple\u{2026}")
+                                }
                             } else {
-                                Text(queue.memoryStep == .visiting ? "Open Page Again" : "Open Apple's Page")
+                                Text(visiting ? "Open Page Again" : "Open Apple's Page")
                             }
                         }
                         .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.glassProminent)
                     .controlSize(.large)
-                    .disabled(queue.memoryStep == .checking)
+                    .disabled(checking)
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets())
                 }
@@ -43,8 +55,36 @@ struct MemorySheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel", systemImage: "xmark", action: queue.cancelMemory)
+                    Button("Cancel", systemImage: "xmark") { dismiss() }
                 }
+            }
+            .onChange(of: scenePhase) {
+                if scenePhase == .active, visiting { check(openPage: false) }
+            }
+        }
+    }
+
+    private func check(openPage: Bool) {
+        checking = true
+        note = nil
+        ProfileCache.remove(app.bundleID)
+        Task {
+            defer { checking = false }
+            do {
+                let limit = try await AppleAPI(keys: account.keys).memoryLimit(bundleID: app.bundleID)
+                if limit.raised {
+                    onEnabled()
+                    dismiss()
+                } else {
+                    visiting = true
+                    if openPage {
+                        await UIApplication.shared.open(limit.page)
+                    } else {
+                        note = "It's still off. Check that it's ticked and that you tapped Save."
+                    }
+                }
+            } catch {
+                note = error.localizedDescription
             }
         }
     }

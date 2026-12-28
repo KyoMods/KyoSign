@@ -8,12 +8,14 @@ struct ContentView: View {
     @State private var tab = Page.install
     @State private var check = DeviceCheck()
     @State private var accountStore = AccountStore()
+    @State private var signedApps = SignedAppsStore()
     @State private var localDev = LocalDevVPN()
-    @State private var anisette = AnisetteStore()
     @State private var iconManager = AppIconManager()
     @State private var sharedFiles = 0
     /// Setup has been completed once. Removing keys later goes through Settings instead.
     @AppStorage("setup.done") private var setupDone = false
+    @AppStorage(Appearance.styleKey) private var styleRaw = UIUserInterfaceStyle.unspecified.rawValue
+    @AppStorage(Appearance.tintKey) private var tintHex = Appearance.defaultTintHex
     @Environment(\.scenePhase) private var scenePhase
 
     private enum Page { case discover, install, settings }
@@ -26,37 +28,65 @@ struct ContentView: View {
                     // Stay while more apps are downloading.
                     if downloader.appID == nil { tab = .install }
                 }
+                .smoothTabTransitions()
             }
-            Tab("Install", systemImage: "square.and.arrow.down", value: Page.install) {
-                InstallView(queue: queue, installer: queue.installer)
+            Tab("Library", systemImage: "square.grid.2x2.fill", value: Page.install) {
+                InstallView(queue: queue, installer: queue.installer,
+                            signedApps: signedApps, accountStore: accountStore,
+                            localDev: localDev, onOpenSettings: { tab = .settings })
+                .smoothTabTransitions()
             }
             Tab("Settings", systemImage: "gearshape", value: Page.settings) {
                 SettingsView(keys: $keys, installer: queue.installer, check: check,
                              accountStore: accountStore, localDev: localDev,
-                             anisette: anisette, iconManager: iconManager)
+                             iconManager: iconManager, signedApps: signedApps,
+                             queue: queue, onShowInstall: { tab = .install })
+                .smoothTabTransitions()
             }
         }
-        .tint(.indigo)
+        .tint(Appearance.color(hex: tintHex))
+        .preferredColorScheme(Appearance.colorScheme(for: styleRaw))
         .environment(\.sharedFiles, sharedFiles)
         .onOpenURL(perform: open)
-        .onAppear { queue.localDev = localDev }
+        .onAppear {
+            queue.localDev = localDev
+            queue.signedApps = signedApps
+            queue.accountStore = accountStore
+            Appearance.applyToWindows(styleRaw: styleRaw, tintHex: tintHex)
+        }
+        .onChange(of: styleRaw) { _, newValue in
+            Appearance.applyToWindows(styleRaw: newValue, tintHex: tintHex)
+        }
+        .onChange(of: tintHex) { _, newHex in
+            Appearance.applyToWindows(styleRaw: styleRaw, tintHex: newHex)
+        }
         .onChange(of: keys, initial: true) { queue.keys = keys }
+        .task { await refreshLocalDevAndAccount() }
         .onChange(of: scenePhase) {
             if scenePhase == .active {
                 queue.becameActive()
                 iconManager.sync()
+                signedApps.applyAutoCleanup()
+                Task { await refreshLocalDevAndAccount() }
             }
         }
         .modifier(AsksAboutExtensions(queue: queue))
         // Not "keys == nil": iOS keeps the Keychain when an app is deleted, and a fresh install
         // should still walk through setup.
         .fullScreenCover(isPresented: .constant(!setupDone)) {
-            Onboarding(installer: queue.installer, check: check, anisette: anisette, iconManager: iconManager) { ready in
+            Onboarding(installer: queue.installer, check: check, iconManager: iconManager) { ready in
                 accountStore.add(keys: ready, label: ready.displayName)
                 keys = ready
                 setupDone = true
             }
             .interactiveDismissDisabled()
+        }
+    }
+
+    private func refreshLocalDevAndAccount() async {
+        await localDev.checkTunnel()
+        if let fallback = accountStore.fallbackIfAppleIDUnavailable(localDevOnline: localDev.isOnline) {
+            keys = fallback.keys
         }
     }
 

@@ -7,7 +7,6 @@ import UniformTypeIdentifiers
 struct Onboarding: View {
     let installer: Installer
     let check: DeviceCheck
-    let anisette: AnisetteStore
     let iconManager: AppIconManager
     let done: (SigningKeys) -> Void
 
@@ -30,6 +29,14 @@ struct Onboarding: View {
     private enum PickingKind: String, Identifiable {
         case p8, p12, profile
         var id: String { rawValue }
+
+        var contentTypes: [UTType] {
+            switch self {
+            case .p8: [.kyosignP8]
+            case .p12: [.pkcs12, .kyosignP12]
+            case .profile: [.kyosignMobileProvision]
+            }
+        }
     }
 
     private var showsButtons: Bool { focus == nil && (primaryEnabled || model.busy) }
@@ -61,7 +68,7 @@ struct Onboarding: View {
         .animation(.smooth(duration: 0.3), value: focus == nil)
         .tint(.indigo)
         .sheet(item: $picking) { kind in
-            DocumentPicker(types: [.item], onPick: { result in
+            DocumentPicker(types: kind.contentTypes, onPick: { result in
                 picking = nil
                 switch kind {
                 case .p8: model.readKey(result)
@@ -79,7 +86,15 @@ struct Onboarding: View {
             Button("Verify") { model.submitTwoFactorCode() }
             Button("Cancel", role: .cancel) { model.cancelTwoFactor() }
         } message: {
-            Text("Enter the 6-digit verification code sent to your trusted Apple device.")
+            Text("Enter the 6-digit verification code sent to your trusted Apple device or SMS.")
+        }
+        .confirmationDialog("Choose SMS Number", isPresented: $model.needsPhoneSelection, titleVisibility: .visible) {
+            ForEach(model.phoneOptions) { phone in
+                Button(phone.displayNumber) { model.selectPhone(phone) }
+            }
+            Button("Cancel", role: .cancel) { model.cancelPhoneSelection() }
+        } message: {
+            Text("Select the trusted phone number to receive the verification code.")
         }
         .checksTrust(check)
         .sensoryFeedback(.success, trigger: check.trusted) { _, new in new == true }
@@ -171,34 +186,30 @@ struct Onboarding: View {
     }
 
     private var welcome: some View {
-        VStack(spacing: 18) {
+        VStack(spacing: 20) {
             KyoSignIconThumbnail(
                 icon: iconManager.selected,
                 image: iconManager.image(for: iconManager.selected),
-                size: 88
+                size: 80
             )
-            .shadow(color: iconManager.selected.accentColor.opacity(0.35), radius: 18, y: 8)
-            .padding(.top, 8)
+            .shadow(color: .black.opacity(0.16), radius: 10, y: 4)
+            .padding(.top, 12)
 
-            VStack(spacing: 8) {
-                Text("Welcome to KyoSign").font(.title.bold())
-                Text("Your apps, installed in a jiffy.")
-                    .font(.body)
+            VStack(spacing: 6) {
+                Text("KyoSign").font(.title.weight(.semibold))
+                Text("Sign and refresh IPAs directly on this iPhone")
+                    .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
             .multilineTextAlignment(.center)
 
             VStack(alignment: .leading, spacing: 16) {
-                feature("bolt.fill", .yellow, "Fast", "Apps are signed on this iPhone in seconds. No computer needed.")
-                feature("cable.connector.slash", .blue, "Nothing Extra", "No pairing files or loopback VPN needed.")
-                feature("lock.fill", .green, "Private", "Your keys stay in this iPhone's Keychain.")
-                feature("sparkle.magnifyingglass", .indigo, "Discover", "Browse AltStore and Feather sources.")
+                feature("bolt", .secondary, "On-device signing", "Signs IPAs on this iPhone without a computer")
+                feature("cable.connector", .secondary, "Flexible install", "Supports .p12 profiles, free Apple IDs over LocalDevVPN, and API keys")
+                feature("lock", .secondary, "Local storage", "Keys and sessions stay in this iPhone's Keychain")
+                feature("magnifyingglass", .secondary, "Sources", "Browse AltStore and Feather app feeds")
             }
-            .padding(.top, 4)
-
-            Label("Needs a paid Apple Developer account.", systemImage: "info.circle")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
+            .padding(.top, 8)
         }
     }
 
@@ -249,7 +260,7 @@ struct Onboarding: View {
                    model.mode == .imported
                    ? "Import your .p12 certificate and .mobileprovision profile to sign apps on this iPhone."
                    : model.mode == .appleID
-                   ? "Sign in with a free or paid Apple ID via Anisette v3. Pair in Settings → LocalDevVPN to install."
+                   ? "Sign in with a free or paid Apple ID using local on-device Anisette. Pair in Settings → LocalDevVPN to install."
                    : "KyoSign talks to Apple with an App Store Connect API key, to make profiles for the apps you install.")
 
             Picker("Method", selection: $model.mode) {
@@ -518,7 +529,7 @@ struct Onboarding: View {
                 }
             } else if model.mode == .appleID {
                 Task {
-                    if let keys = await model.signInAppleID(anisetteURL: anisette.serverURL) {
+                    if let keys = await model.signInAppleID() {
                         finished = keys
                         go(to: .finish)
                     }

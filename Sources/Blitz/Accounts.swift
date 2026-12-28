@@ -82,7 +82,23 @@ final class AccountStore {
         ProfileCache.clear()
     }
 
+    /// Switches away from an Apple ID account when LocalDevVPN is unavailable and another
+    /// signing certificate exists.
+    @discardableResult
+    func fallbackIfAppleIDUnavailable(localDevOnline: Bool) -> Account? {
+        guard !localDevOnline,
+              active?.kind == .appleID,
+              let fallback = accounts.first(where: { $0.kind != .appleID }) else {
+            return nil
+        }
+        setActive(fallback)
+        return fallback
+    }
+
     func remove(_ account: Account) {
+        if let stateID = account.keys.apple_state_id, !stateID.isEmpty {
+            AppleAuth.deleteState(for: stateID)
+        }
         accounts.removeAll { $0.id == account.id }
         try? Self.stored.save(accounts)
         if activeID == account.id {

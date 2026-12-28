@@ -10,8 +10,13 @@ struct GetButton: View {
     let phase: Phase
     /// Filled blue with white text (the app page), rather than grey with blue text (lists).
     var prominent = false
+    /// Slightly tighter width for App Detail header and scrolled navigation bar.
+    var compact = false
     let get: () -> Void
     let cancel: () -> Void
+
+    private var pillWidth: CGFloat { compact ? 58 : 66 }
+    private var pillHeight: CGFloat { compact ? 28 : 30 }
 
     var body: some View {
         ZStack {
@@ -21,7 +26,7 @@ struct GetButton: View {
                     Text("Get")
                         .font(.subheadline.weight(.bold))
                         .foregroundStyle(prominent ? AnyShapeStyle(.white) : AnyShapeStyle(.tint))
-                        .frame(width: 74, height: 30)
+                        .frame(width: pillWidth, height: pillHeight)
                         .background(prominent ? AnyShapeStyle(.tint) : AnyShapeStyle(Color(.tertiarySystemFill)),
                                     in: .capsule)
                         .contentShape(.capsule)
@@ -31,8 +36,8 @@ struct GetButton: View {
             case .starting, .downloading:
                 Button(action: cancel) {
                     Ring(fraction: phase.fraction)
-                        .frame(width: 28, height: 28)
-                        .frame(width: 74, height: 30)
+                        .frame(width: 26, height: 26)
+                        .frame(width: pillWidth, height: pillHeight)
                         .contentShape(.rect)
                 }
                 .buttonStyle(PressStyle())

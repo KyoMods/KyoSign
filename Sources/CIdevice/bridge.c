@@ -238,6 +238,99 @@ int cidevice_test_rppairing_tunnel(const char *host,
     return 0;
 }
 
+int cidevice_read_device_udid_rppairing(const char *host,
+                                        uint16_t port,
+                                        const char *hostname,
+                                        const uint8_t *rp_bytes,
+                                        size_t rp_len,
+                                        char **out_udid,
+                                        char *err_buf,
+                                        size_t err_buf_len) {
+    if (out_udid) *out_udid = NULL;
+    if (err_buf && err_buf_len > 0) err_buf[0] = '\0';
+    if (!host || !hostname || !rp_bytes || rp_len == 0 || !out_udid) {
+        if (err_buf && err_buf_len > 0) snprintf(err_buf, err_buf_len, "Invalid UDID arguments.");
+        return -1;
+    }
+
+    struct sockaddr_storage addr;
+    idevice_socklen_t addr_len = 0;
+    if (resolve_sockaddr(host, port, &addr, &addr_len) != 0) {
+        if (err_buf && err_buf_len > 0) snprintf(err_buf, err_buf_len, "Failed to resolve %s:%u.", host, (unsigned)port);
+        return -2;
+    }
+
+    struct RpPairingFileHandle *pf = NULL;
+    struct IdeviceFfiError *err = rp_pairing_file_from_bytes(rp_bytes, rp_len, &pf);
+    if (err || !pf) {
+        copy_err(err, err_buf, err_buf_len);
+        if (err) idevice_error_free(err);
+        return -3;
+    }
+
+    struct AdapterHandle *adapter = NULL;
+    struct RsdHandshakeHandle *handshake = NULL;
+    err = tunnel_create_rppairing(
+        (const idevice_sockaddr *)&addr,
+        addr_len,
+        hostname,
+        pf,
+        NULL,
+        NULL,
+        &adapter,
+        &handshake
+    );
+    rp_pairing_file_free(pf);
+    if (err || !adapter || !handshake) {
+        copy_err(err, err_buf, err_buf_len);
+        if (err) idevice_error_free(err);
+        if (adapter) adapter_free(adapter);
+        if (handshake) rsd_handshake_free(handshake);
+        return -4;
+    }
+
+    int rc = -5;
+    struct LockdowndClientHandle *ld = NULL;
+    err = lockdownd_connect_rsd(adapter, handshake, &ld);
+    if (!err && ld) {
+        plist_t val = NULL;
+        struct IdeviceFfiError *verr = lockdownd_get_value(ld, "UniqueDeviceID", NULL, &val);
+        if (!verr && val) {
+            char *udid_str = NULL;
+            plist_get_string_val(val, &udid_str);
+            if (udid_str && udid_str[0] != '\0') {
+                *out_udid = strdup(udid_str);
+                rc = *out_udid ? 0 : -6;
+            }
+            if (udid_str) plist_mem_free(udid_str);
+            plist_free(val);
+        } else if (verr) {
+            copy_err(verr, err_buf, err_buf_len);
+            idevice_error_free(verr);
+        }
+        lockdownd_client_free(ld);
+    } else if (err) {
+        copy_err(err, err_buf, err_buf_len);
+        idevice_error_free(err);
+    }
+
+    if (rc != 0) {
+        char *uuid = NULL;
+        struct IdeviceFfiError *uerr = rsd_get_uuid(handshake, &uuid);
+        if (!uerr && uuid && uuid[0] != '\0') {
+            *out_udid = strdup(uuid);
+            rc = *out_udid ? 0 : -6;
+            if (err_buf && err_buf_len > 0) err_buf[0] = '\0';
+        }
+        if (uuid) idevice_string_free(uuid);
+        if (uerr) idevice_error_free(uerr);
+    }
+
+    adapter_free(adapter);
+    rsd_handshake_free(handshake);
+    return rc;
+}
+
 int cidevice_install_ipa_rppairing(const char *host,
                                    uint16_t port,
                                    const char *hostname,

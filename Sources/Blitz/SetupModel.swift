@@ -23,13 +23,16 @@ final class SetupModel {
     var profileName = ""
     var certName = ""
 
-    // Apple ID (GSA SRP-6a + Anisette v3)
+    // Apple ID (local on-device ADI/Anisette via apple-auth)
     var appleEmail = ""
     var applePassword = ""
     private(set) var appleStatus: String?
     var needsTwoFactor = false
     var twoFactorCode = ""
+    var needsPhoneSelection = false
+    private(set) var phoneOptions: [LocalAuthPhone] = []
     @ObservationIgnored private var twoFactorContinuation: CheckedContinuation<String?, Never>?
+    @ObservationIgnored private var phoneContinuation: CheckedContinuation<Int64?, Never>?
 
     // App Store Connect API Key
     var issuer = UserDefaults.standard.string(forKey: "setup.issuer") ?? "" {
@@ -71,37 +74,82 @@ final class SetupModel {
         twoFactorContinuation = nil
     }
 
-    /// Signs into an Apple ID (free or paid) via Anisette v3 + GSA SRP-6a + 2FA,
-    /// registers this device if UDID is provided, and creates a development certificate.
-    func signInAppleID(anisetteURL: String) async -> SigningKeys? {
+    func selectPhone(_ phone: LocalAuthPhone) {
+        needsPhoneSelection = false
+        phoneOptions = []
+        phoneContinuation?.resume(returning: phone.id)
+        phoneContinuation = nil
+    }
+
+    func cancelPhoneSelection() {
+        needsPhoneSelection = false
+        phoneOptions = []
+        phoneContinuation?.resume(returning: nil)
+        phoneContinuation = nil
+    }
+
+    private func promptTwoFactorCode() async -> String? {
+        twoFactorCode = ""
+        needsTwoFactor = true
+        return await withCheckedContinuation { continuation in
+            twoFactorContinuation = continuation
+        }
+    }
+
+    private func promptPhoneSelection(_ phones: [LocalAuthPhone]) async -> Int64? {
+        phoneOptions = phones
+        needsPhoneSelection = true
+        return await withCheckedContinuation { continuation in
+            phoneContinuation = continuation
+        }
+    }
+
+    /// Signs into an Apple ID (free or paid) via local on-device ADI/Anisette (`apple-auth`),
+    /// supports trusted-device and SMS 2FA, reads UDID automatically over LocalDevVPN when paired,
+    /// and reuses or creates a development certificate.
+    func signInAppleID(localDev: LocalDevVPN? = nil) async -> SigningKeys? {
         var ready: SigningKeys?
+        let stateID = UUID().uuidString
+        let owner = self
         await run {
             appleStatus = "Authenticating with Apple…"
             defer { appleStatus = nil }
-            let session = try await AppleAuth.authenticate(
-                email: appleEmail.trimmed,
-                password: applePassword,
-                anisetteURL: anisetteURL
-            ) { [weak self] in
-                await MainActor.run {
-                    self?.twoFactorCode = ""
-                    self?.needsTwoFactor = true
-                }
-                return await withCheckedContinuation { continuation in
-                    Task { @MainActor [weak self] in
-                        self?.twoFactorContinuation = continuation
-                    }
-                }
+            let session: AppleIDSession
+            do {
+                session = try await AppleAuth.authenticate(
+                    email: appleEmail.trimmed,
+                    password: applePassword,
+                    stateID: stateID,
+                    requestCode: { await owner.promptTwoFactorCode() },
+                    selectPhone: { phones in await owner.promptPhoneSelection(phones) }
+                )
+            } catch {
+                AppleAuth.deleteState(for: stateID)
+                throw error
             }
 
             let portal = ApplePortalAPI(session: session)
             appleStatus = "Loading developer team…"
-            let teams = try await portal.listTeams()
+            let teams: [ApplePortalAPI.Team]
+            do {
+                teams = try await portal.listTeams()
+            } catch {
+                AppleAuth.deleteState(for: stateID)
+                throw error
+            }
             guard let team = teams.first else {
+                AppleAuth.deleteState(for: stateID)
                 throw APIError(errorDescription: "No Apple Developer team found for this Apple ID.")
             }
 
             var targetUDID = udid.trimmed
+            if targetUDID.isEmpty, let localDev, localDev.hasRPPairing {
+                appleStatus = "Reading iPhone UDID…"
+                if let detected = await localDev.readDeviceUDID() {
+                    targetUDID = detected
+                    udid = detected
+                }
+            }
             if targetUDID.isEmpty {
                 appleStatus = "Checking devices…"
                 let existingDevices = (try? await portal.listDevices(teamID: team.id)) ?? []
@@ -114,8 +162,8 @@ final class SetupModel {
                 try? await portal.ensureDeviceRegistered(teamID: team.id, udid: targetUDID)
             }
 
-            appleStatus = "Creating signing certificate…"
-            let identity = try await portal.createSigningIdentity(teamID: team.id)
+            appleStatus = "Setting up signing certificate…"
+            let identity = try await portal.ensureSigningIdentity(teamID: team.id)
 
             let keys = SigningKeys(
                 key_id: "",
@@ -131,7 +179,8 @@ final class SetupModel {
                 apple_email: session.email,
                 apple_adsid: session.adsid,
                 apple_token: session.xcodeToken,
-                anisette_url: session.anisetteURL
+                anisette_url: nil,
+                apple_state_id: session.stateID
             )
             try SigningKeys.stored.save(keys)
             applePassword = ""

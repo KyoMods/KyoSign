@@ -59,6 +59,17 @@ int cidevice_test_rppairing_tunnel(const char *host,
                                    char *err_buf,
                                    size_t err_buf_len);
 
+/// Connects over RPPairing tunnel, reads `UniqueDeviceID` via lockdownd (falling back to RSD UUID),
+/// and returns it in `out_udid` (malloc'd, caller must free()). Returns 0 on success.
+int cidevice_read_device_udid_rppairing(const char *host,
+                                        uint16_t port,
+                                        const char *hostname,
+                                        const uint8_t *rp_bytes,
+                                        size_t rp_len,
+                                        char **out_udid,
+                                        char *err_buf,
+                                        size_t err_buf_len);
+
 /// Connects over RPPairing tunnel, uploads `ipa_path` via AFC, and installs via `installation_proxy`.
 /// Returns 0 on success.
 int cidevice_install_ipa_rppairing(const char *host,

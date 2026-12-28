@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 struct KeySetup: View {
     @Binding var keys: SigningKeys?
     let check: DeviceCheck
-    let anisette: AnisetteStore
+    var localDev: LocalDevVPN? = nil
     @State private var model = SetupModel()
     @State private var picking: PickingKind?
     @Environment(\.sharedFiles) private var sharedFiles
@@ -13,42 +13,29 @@ struct KeySetup: View {
     private enum PickingKind: String, Identifiable {
         case p8, p12, profile
         var id: String { rawValue }
+
+        var contentTypes: [UTType] {
+            switch self {
+            case .p8: [.kyosignP8]
+            case .p12: [.pkcs12, .kyosignP12]
+            case .profile: [.kyosignMobileProvision]
+            }
+        }
     }
 
     var body: some View {
         @Bindable var model = model
-        Section {
-            Picker("Method", selection: $model.mode) {
-                ForEach(SetupModel.Mode.allCases) { mode in
-                    Text(mode.rawValue).tag(mode)
+        Form {
+            Section {
+                Picker("Method", selection: $model.mode) {
+                    ForEach(SetupModel.Mode.allCases) { mode in
+                        Text(mode.rawValue).tag(mode)
+                    }
                 }
+                .pickerStyle(.segmented)
             }
-            .pickerStyle(.segmented)
-        }
-        .onChange(of: sharedFiles) { picking = nil }
-        .sheet(item: $picking) { kind in
-            DocumentPicker(types: [.item], onPick: { result in
-                picking = nil
-                switch kind {
-                case .p8: model.readKey(result)
-                case .p12: model.readP12(result)
-                case .profile: model.readProfile(result)
-                }
-            }, onCancel: {
-                picking = nil
-            })
-            .ignoresSafeArea()
-        }
-        .alert("Two-Factor Authentication", isPresented: $model.needsTwoFactor) {
-            TextField("6-digit code", text: $model.twoFactorCode)
-                .keyboardType(.numberPad)
-            Button("Verify") { model.submitTwoFactorCode() }
-            Button("Cancel", role: .cancel) { model.cancelTwoFactor() }
-        } message: {
-            Text("Enter the 6-digit verification code sent to your trusted Apple device.")
-        }
 
-        if model.mode == .imported {
+            if model.mode == .imported {
             Section {
                 Button { picking = .p12 } label: {
                     LabeledContent("Certificate (.p12)", value: model.p12Data == nil ? "Choose…" : model.p12Name)
@@ -104,29 +91,35 @@ struct KeySetup: View {
                     .textContentType(.username)
                 SecureField("Password", text: $model.applePassword)
                     .textContentType(.password)
-                LabeledContent("Anisette", value: URL(string: anisette.serverURL)?.host ?? anisette.serverURL)
+                LabeledContent("Anisette", value: "On-Device (Local)")
             } header: {
                 Text("Apple ID")
             } footer: {
-                Text("Works with free or paid Apple IDs via Anisette v3. Apps signed with an Apple ID install automatically over LocalDevVPN.")
+                Text("Uses local on-device Anisette (no external servers). Supports trusted-device and SMS 2FA. Apps install automatically over LocalDevVPN.")
             }
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
 
             Section {
-                TextField("UDID (optional)", text: $model.udid)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                Button(check.waiting ? "Waiting for iOS…" : "Get UDID from This iPhone", systemImage: "iphone.gen3") {
-                    Task { await check.readUDID { model.udid = $0 } }
+                if let localDev, localDev.hasRPPairing {
+                    LabeledContent("This iPhone", value: model.udid.trimmed.isEmpty ? "Auto (LocalDevVPN)" : String(model.udid.trimmed.suffix(12)))
+                } else {
+                    TextField("UDID (optional)", text: $model.udid)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    Button(check.waiting ? "Waiting for iOS…" : "Get UDID from This iPhone", systemImage: "iphone.gen3") {
+                        Task { await check.readUDID { model.udid = $0 } }
+                    }
                 }
             } header: {
                 Text("This iPhone")
             } footer: {
-                if let problem = check.error {
+                if let localDev, localDev.hasRPPairing {
+                    Text("UDID is read automatically over LocalDevVPN — no profile install needed.")
+                } else if let problem = check.error {
                     Text(problem).foregroundStyle(.red)
                 } else {
-                    Text("If your iPhone is not yet registered on this Apple ID, fetch its UDID first.")
+                    Text("Pair in Settings → LocalDevVPN to read UDID automatically, or fetch it here.")
                 }
             }
 
@@ -134,7 +127,7 @@ struct KeySetup: View {
                 Button {
                     UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
                     Task {
-                        if let ready = await model.signInAppleID(anisetteURL: anisette.serverURL) {
+                        if let ready = await model.signInAppleID(localDev: localDev) {
                             keys = ready
                         }
                     }
@@ -231,6 +224,37 @@ struct KeySetup: View {
                     Text("Uses this iPhone's certificate, or creates one on your Apple account. The keys stay in the Keychain.")
                 }
             }
+        }
+        }
+        .onChange(of: sharedFiles) { picking = nil }
+        .sheet(item: $picking) { kind in
+            DocumentPicker(types: kind.contentTypes, onPick: { result in
+                picking = nil
+                switch kind {
+                case .p8: model.readKey(result)
+                case .p12: model.readP12(result)
+                case .profile: model.readProfile(result)
+                }
+            }, onCancel: {
+                picking = nil
+            })
+            .ignoresSafeArea()
+        }
+        .alert("Two-Factor Authentication", isPresented: $model.needsTwoFactor) {
+            TextField("6-digit code", text: $model.twoFactorCode)
+                .keyboardType(.numberPad)
+            Button("Verify") { model.submitTwoFactorCode() }
+            Button("Cancel", role: .cancel) { model.cancelTwoFactor() }
+        } message: {
+            Text("Enter the 6-digit verification code sent to your trusted Apple device or SMS.")
+        }
+        .confirmationDialog("Choose SMS Number", isPresented: $model.needsPhoneSelection, titleVisibility: .visible) {
+            ForEach(model.phoneOptions) { phone in
+                Button(phone.displayNumber) { model.selectPhone(phone) }
+            }
+            Button("Cancel", role: .cancel) { model.cancelPhoneSelection() }
+        } message: {
+            Text("Select the trusted phone number to receive the verification code.")
         }
     }
 }

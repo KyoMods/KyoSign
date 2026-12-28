@@ -31,10 +31,30 @@ long czsign_read_app_file(const char *ipa, const char *name, void **out);
 ///
 /// `profiles` holds one profile per bundle: the app's first, then one for each extension when
 /// `keep_extensions` is set (otherwise extensions are removed).
+/// Optional overrides applied before signing (matching Feather / zsign flags).
+typedef struct {
+    const char *bundle_version;
+    const char *display_name;
+    const char *min_os_version;
+    const char *const *dylibs;
+    int dylib_count;
+    int weak_inject;
+    int inject_extensions;
+    int enable_documents;
+    int remove_watch_app;
+    int remove_supported_devices;
+} czsign_options;
+
 int czsign_sign(const char *ipa, const char *folder, const char *p12, const char *password,
                 const char *const *profiles, int profile_count, int keep_extensions,
                 const char *bundle_id, const char *output, void **plan,
                 double *sign_seconds, double *pack_seconds);
+
+int czsign_sign_with_options(const char *ipa, const char *folder, const char *p12, const char *password,
+                             const char *const *profiles, int profile_count, int keep_extensions,
+                             const char *bundle_id, const czsign_options *options,
+                             const char *output, void **plan,
+                             double *sign_seconds, double *pack_seconds);
 
 /// The app extensions in an IPA, as newline-separated "PlugIns/Name.appex" paths relative to
 /// the app (malloc'd into *out; free it). Returns how many, or -1 if the IPA can't be read.
@@ -64,33 +84,6 @@ int czsign_make_p12(const char *key_pem, const unsigned char *cert_der, size_t c
 /// 2 if wrong password or missing key/certificate.
 int czsign_verify_p12(const unsigned char *data, size_t size, const char *password,
                       char *team, int team_size);
-
-/// Apple GSA SRP-6a (RFC 5054 2048-bit, SHA-256) client state.
-/// Creates a fresh ephemeral keypair `(a, A)` and returns malloc'd `A` bytes (256 bytes).
-/// Caller frees the handle with `czsign_srp_free` and `*out_A` with `free()`.
-int czsign_srp_start(void **out_ctx, unsigned char **out_A, size_t *out_A_len);
-
-/// Completes SRP-6a given Apple's server challenge `(B, salt, iterations, is_s2k_fo)` and user
-/// credentials `(username, password)`. Outputs malloc'd `M1` (32 bytes) and `session_key` (32 bytes).
-/// Returns 0 on success.
-int czsign_srp_finish(void *ctx,
-                      const char *username,
-                      const char *password,
-                      const unsigned char *B, size_t B_len,
-                      const unsigned char *salt, size_t salt_len,
-                      int iterations,
-                      int is_s2k_fo,
-                      unsigned char **out_M1, size_t *out_M1_len,
-                      unsigned char **out_K, size_t *out_K_len);
-
-/// Decrypts Apple GSA `spd` blob using `session_key` (32 bytes) via AES-256-CBC with
-/// HMAC-SHA256 derived key ("extra data key:") and IV ("extra data iv:").
-/// Returns malloc'd plaintext plist bytes in `*out_plain` (caller must free()).
-int czsign_gsa_decrypt_spd(const unsigned char *session_key, size_t key_len,
-                           const unsigned char *spd, size_t spd_len,
-                           unsigned char **out_plain, size_t *out_plain_len);
-
-void czsign_srp_free(void *ctx);
 
 #ifdef __cplusplus
 }

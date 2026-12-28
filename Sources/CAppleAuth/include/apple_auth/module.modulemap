@@ -1,0 +1,4 @@
+module CAppleAuth {
+    header "client_c_api.h"
+    export *
+}

@@ -235,7 +235,7 @@
 			</dict>
 		</dict>
 	</array>
-	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<key>UIFileSharingEnabled</key>
 	<true/>
 	<key>UIBackgroundModes</key>
 	<array>

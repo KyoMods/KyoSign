@@ -17,6 +17,8 @@ struct SigningKeys: Codable, Equatable {
     var apple_adsid: String? = nil
     var apple_token: String? = nil
     var anisette_url: String? = nil
+    /// Local `apple-auth` state directory identifier under Application Support/apple-auth/.
+    var apple_state_id: String? = nil
 
     var isImported: Bool {
         guard let profile else { return false }
@@ -24,6 +26,7 @@ struct SigningKeys: Codable, Equatable {
     }
 
     var isAppleID: Bool {
+        if let apple_state_id, !apple_state_id.isEmpty { return true }
         guard let apple_adsid, !apple_adsid.isEmpty,
               let apple_token, !apple_token.isEmpty else { return false }
         return true

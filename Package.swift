@@ -3,6 +3,7 @@ import PackageDescription
 
 let openssl = "\(Context.packageDirectory)/Vendor/openssl"
 let idevice = "\(Context.packageDirectory)/Vendor/idevice"
+let appleAuth = "\(Context.packageDirectory)/Vendor/apple-auth"
 let headers = ["zsign", "zsign/common"]
 
 let package = Package(
@@ -10,7 +11,7 @@ let package = Package(
     platforms: [.iOS("26.0")],
     products: [.library(name: "Blitz", targets: ["Blitz"])],
     targets: [
-        .target(name: "Blitz", dependencies: ["CZsign", "CIdevice"]),
+        .target(name: "Blitz", dependencies: ["CZsign", "CIdevice", "CAppleAuth"]),
         // zsign (MIT) plus a statically built OpenSSL, for signing on the phone.
         .target(
             name: "CZsign",
@@ -30,6 +31,18 @@ let package = Package(
                 .linkedLibrary("resolv"),
                 .linkedFramework("Security"),
                 .linkedFramework("SystemConfiguration"),
+                .linkedFramework("CoreFoundation"),
+            ]
+        ),
+        // apple-auth/apple-auth v0.1.6 (MIT) for local on-device ADI/Anisette + GrandSlam auth.
+        .target(
+            name: "CAppleAuth",
+            cSettings: [.unsafeFlags(["-mcpu=apple-a12"])],
+            linkerSettings: [
+                .unsafeFlags(["-L\(appleAuth)/lib"]),
+                .linkedLibrary("apple_auth"),
+                .linkedLibrary("c++"),
+                .linkedLibrary("z"),
                 .linkedFramework("CoreFoundation"),
             ]
         ),

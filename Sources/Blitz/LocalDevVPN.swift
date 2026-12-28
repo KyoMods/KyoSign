@@ -68,6 +68,7 @@ final class LocalDevVPN {
     private(set) var rpPairingData: Data?
     private(set) var rpPairingName: String?
     private(set) var status: TunnelStatus = .unknown
+    private(set) var checking = false
     private(set) var serverState: ServerState = .idle
     private(set) var testingTunnel = false
     private(set) var lastResolvedRPPort: UInt16?
@@ -75,6 +76,8 @@ final class LocalDevVPN {
 
     var isPaired: Bool { rpPairingData != nil || pairing != nil }
     var hasRPPairing: Bool { rpPairingData != nil }
+    var isOnline: Bool { status == .connected || status == .verified }
+    var isChecking: Bool { checking || status == .checking }
 
     var activePairingLabel: String? {
         if let rpPairingData, !rpPairingData.isEmpty {
@@ -88,6 +91,7 @@ final class LocalDevVPN {
     }
 
     @ObservationIgnored private var serverTask: Task<Void, Never>?
+    @ObservationIgnored private var checkTask: Task<Void, Never>?
     @ObservationIgnored private var stopFlag: StopFlag?
     @ObservationIgnored private let background = BackgroundTime()
 
@@ -275,22 +279,39 @@ final class LocalDevVPN {
     // MARK: - Tunnel Verification
 
     func checkTunnel() async {
-        error = nil
-        let targetHost = cleanHost
-        guard !targetHost.isEmpty, let nwPort = NWEndpoint.Port(rawValue: portNumber) else {
-            status = .unreachable("Invalid address.")
+        if let existing = checkTask {
+            await existing.value
             return
         }
-        status = .checking
-        switch await Self.probeTCP(host: targetHost, port: nwPort) {
-        case .success:
-            status = .connected
-            if rpPairingData != nil {
-                await verifyRPPairingTunnel()
+        let task = Task { @MainActor in
+            error = nil
+            let targetHost = cleanHost
+            guard !targetHost.isEmpty, let nwPort = NWEndpoint.Port(rawValue: portNumber) else {
+                status = .unreachable("Invalid address.")
+                return
             }
-        case .failure:
-            status = .unreachable("Turn on LocalDevVPN.")
+            checking = true
+            defer { checking = false }
+            // Keep an already-online tunnel marked online while re-probing so Apple ID signing
+            // screens don't momentarily drop to "No Certificate Selected".
+            if !isOnline {
+                status = .checking
+            }
+            switch await Self.probeTCP(host: targetHost, port: nwPort) {
+            case .success:
+                if status != .verified {
+                    status = .connected
+                }
+                if rpPairingData != nil {
+                    await verifyRPPairingTunnel()
+                }
+            case .failure:
+                status = .unreachable("Turn on LocalDevVPN.")
+            }
         }
+        checkTask = task
+        await task.value
+        checkTask = nil
     }
 
     func verifyRPPairingTunnel() async {
@@ -332,6 +353,35 @@ final class LocalDevVPN {
                 error = raw
             }
         }
+    }
+
+    /// Reads this iPhone's `UniqueDeviceID` directly from `lockdownd` over LocalDevVPN (no profile needed).
+    func readDeviceUDID() async -> String? {
+        guard let rpData = rpPairingData, !rpData.isEmpty else { return nil }
+        let targetHost = cleanHost
+        let port = await resolveRPPort()
+        lastResolvedRPPort = port
+
+        return await Task.detached(priority: .userInitiated) {
+            var udidPtr: UnsafeMutablePointer<CChar>?
+            var errBuf = [CChar](repeating: 0, count: 512)
+            let rc: Int32 = targetHost.withCString { cHost in
+                "KyoSign".withCString { cName in
+                    rpData.withUnsafeBytes { raw in
+                        cidevice_read_device_udid_rppairing(
+                            cHost, port, cName,
+                            raw.bindMemory(to: UInt8.self).baseAddress, rpData.count,
+                            &udidPtr,
+                            &errBuf, errBuf.count
+                        )
+                    }
+                }
+            }
+            defer { free(udidPtr) }
+            guard rc == 0, let udidPtr else { return nil }
+            let udid = String(cString: udidPtr).trimmingCharacters(in: .whitespacesAndNewlines)
+            return udid.isEmpty ? nil : udid
+        }.value
     }
 
     /// Materializes a `SignedPackage` to a temporary `.ipa` and installs it directly onto this

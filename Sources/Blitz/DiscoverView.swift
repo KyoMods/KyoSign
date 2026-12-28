@@ -8,6 +8,7 @@ struct DiscoverView: View {
     let install: (URL) -> Void
 
     @Environment(\.sharedFiles) private var sharedFiles
+    @AppStorage(Appearance.storeCellKey) private var storeCellAppearance = 0
     @State private var search = ""
     @State private var editing = false
     @State private var needsKeys = false
@@ -54,7 +55,7 @@ struct DiscoverView: View {
                 .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .automatic),
                             prompt: "Apps and developers")
                 .navigationDestination(item: $selected) { app in
-                    AppDetail(app: app) { getButton(app, prominent: true) }
+                    AppDetail(app: app) { getButton(app, prominent: true, compact: true) }
                 }
                 .refreshable { await catalog.refresh() }
                 .toolbar {
@@ -107,6 +108,12 @@ struct DiscoverView: View {
     private func item(_ app: RepoApp) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             row(app)
+            if storeCellAppearance == 1, let summary = app.summary, !summary.isEmpty {
+                Text(summary)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(3)
+            }
             if !app.screenshots.isEmpty { previews(app) }
         }
         .modifier(Opens { selected = app })
@@ -171,8 +178,8 @@ struct DiscoverView: View {
         .padding(.vertical, 6)
     }
 
-    private func getButton(_ app: RepoApp, prominent: Bool = false) -> some View {
-        DownloadButton(app: app, downloader: downloader, prominent: prominent) {
+    private func getButton(_ app: RepoApp, prominent: Bool = false, compact: Bool = false) -> some View {
+        DownloadButton(app: app, downloader: downloader, prominent: prominent, compact: compact) {
             if canSign {
                 downloader.download(app, then: install)
             } else {
@@ -189,13 +196,14 @@ private struct DownloadButton: View {
     let app: RepoApp
     let downloader: Downloader
     let prominent: Bool
+    let compact: Bool
     let get: () -> Void
 
     var body: some View {
         let phase: GetButton.Phase = downloader.appID == app.id
             ? (downloader.started ? .downloading(downloader.fraction) : .starting)
             : downloader.waiting.contains { $0.id == app.id } ? .starting : .idle
-        GetButton(phase: phase, prominent: prominent, get: get, cancel: { downloader.cancel(app) })
+        GetButton(phase: phase, prominent: prominent, compact: compact, get: get, cancel: { downloader.cancel(app) })
     }
 }
 

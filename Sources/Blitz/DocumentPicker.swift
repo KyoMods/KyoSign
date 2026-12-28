@@ -2,6 +2,13 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
+extension UTType {
+    /// Explicit `.data`-conforming types matching Feather so document pickers don't rely on `.item`.
+    static let kyosignP12 = UTType(filenameExtension: "p12", conformingTo: .data) ?? .data
+    static let kyosignMobileProvision = UTType(filenameExtension: "mobileprovision", conformingTo: .data) ?? .data
+    static let kyosignP8 = UTType(filenameExtension: "p8", conformingTo: .data) ?? .data
+}
+
 /// Reliable UIKit document picker wrapper with explicit dismiss callbacks.
 struct DocumentPicker: UIViewControllerRepresentable {
     let types: [UTType]
