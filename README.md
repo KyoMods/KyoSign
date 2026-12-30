@@ -58,8 +58,10 @@ Pre-rendered PNGs are committed under `Resources/AppIcons/`, so Linux/macOS CI b
 - [OpenSSL](https://openssl.org) (Apache 2.0)
 - minizip (zlib licence)
 
-Full licence texts are in [`Resources/Licenses.txt`](Resources/Licenses.txt) and in the app under Settings → Acknowledgements.
+Full licence texts are in [`Resources/Licenses.txt`](Resources/Licenses.txt) and in the app under Settings → About KyoSign → Acknowledgements.
 
 ## License
 
-MIT
+[GNU Affero General Public License v3.0 (AGPL-3.0)](LICENSE).
+
+Upstream [Blitz](https://github.com/DjangoCustard225/Blitz) and third-party components retain their original MIT, Apache 2.0, and zlib notices in [`Resources/Licenses.txt`](Resources/Licenses.txt).
