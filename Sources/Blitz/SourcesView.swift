@@ -91,8 +91,15 @@ struct SourcesView: View {
                     Button("Done") { dismiss() }
                 }
             }
-            .fileImporter(isPresented: $importing, allowedContentTypes: [.plainText, .json]) { result in
-                if case .success(let file) = result { report { try catalog.restore(file) } }
+            .sheet(isPresented: $importing) {
+                DocumentPicker(
+                    types: [.plainText, .json],
+                    onPick: { result in
+                        importing = false
+                        if case .success(let file) = result { report { try catalog.restore(file) } }
+                    },
+                    onCancel: { importing = false }
+                )
             }
             .onChange(of: sharedFiles) { importing = false }
             .sensoryFeedback(trigger: outcome) { _, new in
