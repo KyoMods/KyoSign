@@ -7,44 +7,88 @@ extension UTType {
     static let kyosignP12 = UTType(filenameExtension: "p12", conformingTo: .data) ?? .data
     static let kyosignMobileProvision = UTType(filenameExtension: "mobileprovision", conformingTo: .data) ?? .data
     static let kyosignP8 = UTType(filenameExtension: "p8", conformingTo: .data) ?? .data
+    static let kyosignIPA = UTType("com.apple.itunes.ipa")
+        ?? UTType(filenameExtension: "ipa", conformingTo: .data)
+        ?? .data
+
+    static var kyosignIPATypes: [UTType] {
+        var result: [UTType] = []
+        for candidate in [
+            UTType("com.apple.itunes.ipa"),
+            UTType(filenameExtension: "ipa", conformingTo: .data),
+        ] {
+            if let candidate, !result.contains(candidate) {
+                result.append(candidate)
+            }
+        }
+        return result.isEmpty ? [.data] : result
+    }
 }
 
 /// Reliable UIKit document picker wrapper with explicit dismiss callbacks.
 struct DocumentPicker: UIViewControllerRepresentable {
     let types: [UTType]
-    let onPick: (Result<URL, Error>) -> Void
+    let allowsMultipleSelection: Bool
+    let onPickURLs: ([URL]) -> Void
     var onCancel: () -> Void = {}
 
-    func makeCoordinator() -> Coordinator { Coordinator(onPick: onPick, onCancel: onCancel) }
+    init(
+        types: [UTType],
+        onPick: @escaping (Result<URL, Error>) -> Void,
+        onCancel: @escaping () -> Void = {}
+    ) {
+        self.types = types
+        self.allowsMultipleSelection = false
+        self.onPickURLs = { urls in
+            if let first = urls.first {
+                onPick(.success(first))
+            }
+        }
+        self.onCancel = onCancel
+    }
+
+    init(
+        types: [UTType],
+        allowsMultipleSelection: Bool,
+        onPickURLs: @escaping ([URL]) -> Void,
+        onCancel: @escaping () -> Void = {}
+    ) {
+        self.types = types
+        self.allowsMultipleSelection = allowsMultipleSelection
+        self.onPickURLs = onPickURLs
+        self.onCancel = onCancel
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(onPickURLs: onPickURLs, onCancel: onCancel) }
 
     func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
         let picker = UIDocumentPickerViewController(forOpeningContentTypes: types, asCopy: true)
         picker.delegate = context.coordinator
-        picker.allowsMultipleSelection = false
+        picker.allowsMultipleSelection = allowsMultipleSelection
         return picker
     }
 
     func updateUIViewController(_ uiViewController: UIDocumentPickerViewController, context: Context) {}
 
     final class Coordinator: NSObject, UIDocumentPickerDelegate {
-        let onPick: (Result<URL, Error>) -> Void
+        let onPickURLs: ([URL]) -> Void
         let onCancel: () -> Void
 
-        init(onPick: @escaping (Result<URL, Error>) -> Void, onCancel: @escaping () -> Void) {
-            self.onPick = onPick
+        init(onPickURLs: @escaping ([URL]) -> Void, onCancel: @escaping () -> Void) {
+            self.onPickURLs = onPickURLs
             self.onCancel = onCancel
         }
 
         func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
-            guard let url = urls.first else {
+            guard !urls.isEmpty else {
                 onCancel()
                 return
             }
-            onPick(.success(url))
+            onPickURLs(urls)
         }
 
         func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentAt url: URL) {
-            onPick(.success(url))
+            onPickURLs([url])
         }
 
         func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {

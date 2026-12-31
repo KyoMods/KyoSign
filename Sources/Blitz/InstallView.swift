@@ -15,14 +15,42 @@ struct InstallView: View {
 
     @Environment(\.sharedFiles) private var sharedFiles
     @State private var search = ""
-    @State private var picking = false
-    @State private var showingSheet = false
+    @State private var activeSheet: ActiveSheet?
+    @State private var lastSheetKind: SheetKind?
+    @State private var pendingSigningRequest: SigningRequest?
+    @State private var isDismissingPicker = false
+    @State private var importError: String?
     @State private var selectedDetent: PresentationDetent = .height(compactHeight)
     @State private var expandedContentHeight: CGFloat = 520
-    @State private var signingRequest: SigningRequest?
     @State private var showSigned = true
     @State private var showAppleID = true
     @State private var showImported = true
+
+    private enum SheetKind {
+        case picker, signingOptions, install
+    }
+
+    private enum ActiveSheet: Identifiable {
+        case picker
+        case signingOptions(SigningRequest)
+        case install
+
+        var id: String {
+            switch self {
+            case .picker: "picker"
+            case .signingOptions(let req): "options-\(req.id.uuidString)"
+            case .install: "install"
+            }
+        }
+
+        var kind: SheetKind {
+            switch self {
+            case .picker: .picker
+            case .signingOptions: .signingOptions
+            case .install: .install
+            }
+        }
+    }
 
     private struct SigningRequest: Identifiable {
         let id = UUID()
@@ -107,22 +135,49 @@ struct InstallView: View {
                 .toolbar { toolbarContent }
         }
         .sensoryFeedback(.success, trigger: installer.state) { _, new in new == .delivered }
-        .onChange(of: sharedFiles) { _, _ in picking = false }
+        .onChange(of: activeSheet?.id) { _, _ in
+            if let sheet = activeSheet {
+                lastSheetKind = sheet.kind
+            }
+        }
+        .onChange(of: sharedFiles) { _, _ in
+            if case .picker = activeSheet {
+                activeSheet = nil
+            }
+        }
         .onChange(of: queue.current?.id) { _, _ in presentInstallSheetIfReady() }
-        .onChange(of: signingRequest == nil) { _, _ in scheduleInstallSheetAfterDismiss() }
         .onChange(of: hasSession) { _, active in
-            if !active { showingSheet = false }
+            if !active, case .install = activeSheet {
+                activeSheet = nil
+            }
         }
-        .sheet(isPresented: $showingSheet, onDismiss: handleInstallSheetDismiss) {
-            installSheetContent
+        .sheet(item: $activeSheet, onDismiss: handleSheetDismiss) { sheet in
+            switch sheet {
+            case .picker:
+                DocumentPicker(
+                    types: UTType.kyosignIPATypes,
+                    allowsMultipleSelection: true,
+                    onPickURLs: { files in
+                        isDismissingPicker = true
+                        activeSheet = nil
+                        Task { await handlePickedFiles(files) }
+                    },
+                    onCancel: {
+                        activeSheet = nil
+                    }
+                )
+                .ignoresSafeArea()
+            case .signingOptions(let req):
+                signingOptionsSheet(req)
+            case .install:
+                installSheetContent
+            }
         }
-        .sheet(item: $signingRequest, content: signingOptionsSheet)
-        .fileImporter(
-            isPresented: $picking,
-            allowedContentTypes: [UTType(filenameExtension: "ipa") ?? .data],
-            allowsMultipleSelection: true,
-            onCompletion: handleFileImport
-        )
+        .alert("Import Failed", isPresented: Binding(get: { importError != nil }, set: { if !$0 { importError = nil } })) {
+            Button("OK", role: .cancel) { importError = nil }
+        } message: {
+            Text(importError ?? "")
+        }
     }
 
     @ViewBuilder
@@ -150,7 +205,7 @@ struct InstallView: View {
         }
         if canSign {
             ToolbarItem(placement: .topBarTrailing) {
-                Button("Add IPA", systemImage: "plus") { picking = true }
+                Button("Add IPA", systemImage: "plus") { activeSheet = .picker }
             }
         }
     }
@@ -183,7 +238,7 @@ struct InstallView: View {
             needsScroll: needsExpandedScroll,
             compactHeight: Self.compactHeight,
             onOpenSettings: {
-                showingSheet = false
+                activeSheet = nil
                 onOpenSettings()
             },
             detent: $selectedDetent,
@@ -196,6 +251,24 @@ struct InstallView: View {
                 selectedDetent = expandedDetent
             }
         }
+    }
+
+    private func handleSheetDismiss() {
+        let dismissed = lastSheetKind
+        lastSheetKind = nil
+        isDismissingPicker = false
+
+        if dismissed == .install {
+            handleInstallSheetDismiss()
+        }
+
+        if let pending = pendingSigningRequest {
+            pendingSigningRequest = nil
+            activeSheet = .signingOptions(pending)
+            return
+        }
+
+        presentInstallSheetIfReady()
     }
 
     private func handleInstallSheetDismiss() {
@@ -225,23 +298,10 @@ struct InstallView: View {
         }
     }
 
-    private func handleFileImport(_ result: Result<[URL], Error>) {
-        guard case .success(let files) = result else { return }
-        Task { await handlePickedFiles(files) }
-    }
-
     private func presentInstallSheetIfReady() {
-        guard queue.current != nil, signingRequest == nil else { return }
+        guard queue.current != nil, activeSheet == nil, !isDismissingPicker else { return }
         selectedDetent = .height(Self.compactHeight)
-        showingSheet = true
-    }
-
-    private func scheduleInstallSheetAfterDismiss() {
-        guard signingRequest == nil, queue.current != nil else { return }
-        Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(350))
-            presentInstallSheetIfReady()
-        }
+        activeSheet = .install
     }
 
     private func handlePickedFiles(_ files: [URL]) async {
@@ -251,8 +311,12 @@ struct InstallView: View {
                 importedItems.append(item)
             }
         }
+        if importedItems.isEmpty, !files.isEmpty {
+            importError = "Could not import the selected IPA file."
+            return
+        }
         if importedItems.count == 1, let single = importedItems.first {
-            signingRequest = SigningRequest(
+            let req = SigningRequest(
                 ipaURL: signedApps.importedIPAURL(for: single),
                 initialOptions: SigningOptions(),
                 initialAccountID: accountStore.active?.id,
@@ -261,6 +325,11 @@ struct InstallView: View {
                 isRefresh: false,
                 displayName: single.name
             )
+            if activeSheet == nil && !isDismissingPicker {
+                activeSheet = .signingOptions(req)
+            } else {
+                pendingSigningRequest = req
+            }
         }
     }
 
@@ -270,7 +339,7 @@ struct InstallView: View {
         } description: {
             Text("Import an IPA to sign and install on this iPhone.")
         } actions: {
-            Button("Import IPA") { picking = true }
+            Button("Import IPA") { activeSheet = .picker }
                 .buttonStyle(.glassProminent)
         }
     }
@@ -361,7 +430,7 @@ struct InstallView: View {
                     onEditOptions: {
                         if activeHere {
                             selectedDetent = .height(Self.compactHeight)
-                            showingSheet = true
+                            activeSheet = .install
                         } else {
                             openOptions(for: app)
                         }
@@ -386,7 +455,7 @@ struct InstallView: View {
     }
 
     private func openOptions(for app: SignedAppsStore.InstalledApp) {
-        signingRequest = SigningRequest(
+        activeSheet = .signingOptions(SigningRequest(
             ipaURL: signedApps.ipaURL(for: app),
             initialOptions: signedApps.resolvedOptions(for: app),
             initialAccountID: app.accountID ?? accountStore.active?.id,
@@ -394,11 +463,11 @@ struct InstallView: View {
             importedAppID: nil,
             isRefresh: true,
             displayName: app.name
-        )
+        ))
     }
 
     private func openOptions(for item: SignedAppsStore.ImportedApp) {
-        signingRequest = SigningRequest(
+        activeSheet = .signingOptions(SigningRequest(
             ipaURL: signedApps.importedIPAURL(for: item),
             initialOptions: SigningOptions(),
             initialAccountID: accountStore.active?.id,
@@ -406,7 +475,7 @@ struct InstallView: View {
             importedAppID: item.id,
             isRefresh: false,
             displayName: item.name
-        )
+        ))
     }
 
     private func canResignWithActive(_ app: SignedAppsStore.InstalledApp) -> Bool {
