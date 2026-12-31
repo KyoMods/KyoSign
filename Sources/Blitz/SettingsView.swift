@@ -18,6 +18,8 @@ struct SettingsView: View {
     @State private var exportError: String?
     @State private var toast: String?
 
+    static let appVersion = "v1"
+
     private var signingStatus: String {
         guard let keys else { return "Not Set Up" }
         let count = accountStore.accounts.count
@@ -144,6 +146,12 @@ struct SettingsView: View {
                             Label("Updates", systemImage: "arrow.triangle.2.circlepath")
                         }
                     }
+                } footer: {
+                    Text("KyoSign \(Self.appVersion)")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .center)
+                        .padding(.top, 8)
                 }
             }
             .navigationTitle("Settings")
