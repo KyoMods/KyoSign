@@ -44,7 +44,15 @@ fi
 # Bundle KyoSign primary and alternate app icon PNGs and verify Info.plist references.
 python3 "$here/icon.py" add "$app"
 
-# Align bundle name and display name without changing CFBundleExecutable.
+# Rename executable binary to KyoSign if xtool emitted Blitz.
+if [ -f "$app/Blitz" ]; then
+    mv "$app/Blitz" "$app/KyoSign"
+fi
+if [ -f "$app/KyoSign" ]; then
+    chmod +x "$app/KyoSign"
+fi
+
+# Align bundle name, display name, and executable name.
 python3 - "$app/Info.plist" <<'END'
 import plistlib
 import sys
@@ -54,6 +62,7 @@ with open(plist_path, "rb") as f:
     plist = plistlib.load(f)
 plist["CFBundleName"] = "KyoSign"
 plist["CFBundleDisplayName"] = "KyoSign"
+plist["CFBundleExecutable"] = "KyoSign"
 with open(plist_path, "wb") as f:
     plistlib.dump(plist, f)
 END
