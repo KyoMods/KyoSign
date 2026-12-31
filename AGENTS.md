@@ -6,7 +6,7 @@ Guidance for coding agents working in the Blitz repository.
 
 Blitz is an on-device iOS sideloading app (iOS 26+, SwiftUI + C++17 `CZsign` bridge). It signs IPA files directly on the iPhone using a paid Apple Developer account's App Store Connect API key, then installs them via a loopback HTTPS server and an `itms-services://` manifest link—no computer, VPN, or pairing file required.
 
-- **Bundle ID:** `app.blitzsign.ios` (configured in `xtool.yml`)
+- **Bundle ID:** `app.kyosign.ios` (configured in `xtool.yml`)
 - **Platform:** iOS 26.0+ (`Package.swift`)
 - **Languages:** Swift (Swift 5 language mode, tools-version 6.2), C++17 (`CZsign`)
 - **Dependencies:** Modified `zsign` (MIT) + statically linked OpenSSL `libcrypto.a` (`Vendor/openssl`), system `zlib`, and `compression` (libcompression).

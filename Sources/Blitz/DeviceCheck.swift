@@ -76,7 +76,7 @@ final class DeviceCheck {
             let profile: [String: Any] = [
                 "PayloadContent": ["URL": "\(base)/udid", "DeviceAttributes": ["UDID"]],
                 "PayloadType": "Profile Service",
-                "PayloadIdentifier": "app.kyosign.udid",
+                "PayloadIdentifier": "app.kyosign.ios.udid",
                 "PayloadUUID": UUID().uuidString,
                 "PayloadVersion": 1,
                 "PayloadDisplayName": "Read UDID",
