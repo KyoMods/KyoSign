@@ -44,6 +44,20 @@ fi
 # Bundle KyoSign primary and alternate app icon PNGs and verify Info.plist references.
 python3 "$here/icon.py" add "$app"
 
+# Align bundle name and display name without changing CFBundleExecutable.
+python3 - "$app/Info.plist" <<'END'
+import plistlib
+import sys
+
+plist_path = sys.argv[1]
+with open(plist_path, "rb") as f:
+    plist = plistlib.load(f)
+plist["CFBundleName"] = "KyoSign"
+plist["CFBundleDisplayName"] = "KyoSign"
+with open(plist_path, "wb") as f:
+    plistlib.dump(plist, f)
+END
+
 cd "$work/xtool"
 rm -rf Payload KyoSign.ipa
 mkdir Payload
